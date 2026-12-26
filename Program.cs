@@ -11,7 +11,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace ZabbixMonitor
 {
-    class Program
+    public class Program
     {
         static string zabbixUrl = "";
         static string zabbixUsername = "";
@@ -254,7 +254,16 @@ namespace ZabbixMonitor
             Console.WriteLine("✅ Settings loaded from appsettings.json.\n");
         }
 
-        static async Task RunMonitoringCycleAsync()
+        public static void InitializeForGui()
+        {
+            LoadConfiguration();
+            Logger.Initialize();
+        }
+
+        public sealed record Alarm(string EventId, string TriggerId, string Host, string Name, string Severity, string Time);
+        public static event Action<IReadOnlyList<Alarm>>? AlarmsUpdated;
+
+        public static async Task RunMonitoringCycleAsync()
         {
             var handler = new HttpClientHandler();
             handler.ServerCertificateCustomValidationCallback = (message, cert, chain, errors) => true;
@@ -303,7 +312,9 @@ namespace ZabbixMonitor
 
             if (problems == null || problems.Count == 0)
             {
-                Console.WriteLine("✅ No active problems (Warning/High/Disaster) found.\n");
+                AlarmsUpdated?.Invoke(Array.Empty<Alarm>());
+                lastNotificationTime.Clear();
+                Console.WriteLine("No active problems found.");
                 return;
             }
 
@@ -349,6 +360,7 @@ namespace ZabbixMonitor
             Console.WriteLine($"{"Time",-12} {"Severity",-10} {"Host",-20} {"Problem"}");
             Console.WriteLine(new string('-', 80));
 
+            var alarms = new List<Alarm>();
             int criticalSeverityCount = 0;
             var criticalSeverityHosts = new HashSet<string>();
             var currentEventIds = new HashSet<string>();
@@ -402,7 +414,8 @@ namespace ZabbixMonitor
                 // ✅ نوشتن لاگ برای هر مشکل
                 Logger.Log(eventId, levelLabel, hostName, name, fullTimestamp);
 
-                if (severity == "4" || severity == "5")
+                alarms.Add(new Alarm(eventId, objectId, hostName, name, levelLabel, fullTimestamp));
+                if ((severity == "4" || severity == "5") && AlarmPreferences.IsEnabled(objectId))
                 {
                     if (!lastNotificationTime.ContainsKey(eventId) ||
                         (DateTime.Now - lastNotificationTime[eventId]).TotalMinutes >= reminderIntervalMinutes)
@@ -412,6 +425,7 @@ namespace ZabbixMonitor
                 }
             }
 
+            AlarmsUpdated?.Invoke(alarms);
             int smsSentCount = 0;
             if (criticalSeverityHosts.Count > 0)
             {
@@ -429,7 +443,7 @@ namespace ZabbixMonitor
                         string objectId = p?["objectid"]?.ToString() ?? "";
                         string hostName = hostMap.ContainsKey(objectId) ? hostMap[objectId] : "Unknown";
 
-                        if ((severity == "4" || severity == "5") && criticalSeverityHosts.Contains(hostName))
+                        if ((severity == "4" || severity == "5") && AlarmPreferences.IsEnabled(objectId) && criticalSeverityHosts.Contains(hostName))
                         {
                             lastNotificationTime[eventId] = DateTime.Now;
                         }
