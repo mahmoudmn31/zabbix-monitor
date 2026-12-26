@@ -103,7 +103,23 @@ public class MonitorWindow : Window
             foreach (var a in alarms)
             {
                 var item = new StackPanel { Spacing = 4, Margin = new Thickness(0,6) };
-                item.Children.Add(new TextBlock { Text = $"{a.Severity} | {a.Host} | {a.Name}", TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+                var severityColor = a.Severity switch
+                {
+                    "WARNING" => "#D6A000",
+                    "HIGH" => "#F07824",
+                    "DISASTER" => "#D93636",
+                    "Level 0" => "#82909E",
+                    "Level 1" => "#5799D8",
+                    "Level 3" => "#D6A000",
+                    _ => "#82909E"
+                };
+                item.Children.Add(new TextBlock
+                {
+                    Text = $"{a.Severity} | {a.Host} | {a.Name}",
+                    Foreground = Avalonia.Media.Brush.Parse(severityColor),
+                    FontWeight = Avalonia.Media.FontWeight.SemiBold,
+                    TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                });
                 item.Children.Add(new TextBlock { Text = $"{a.Time}  •  Trigger {a.TriggerId}" });
                 if (a.Severity == "HIGH" || a.Severity == "DISASTER")
                 {
