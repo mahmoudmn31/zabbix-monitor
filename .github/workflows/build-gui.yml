@@ -1,0 +1,38 @@
+name: Build cross-platform GUI
+
+on:
+  push:
+    branches:
+      - feature/cross-platform-gui
+      - feature/gui-settings
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore Gui/ZabbixMonitor.Gui.csproj -r ${{ matrix.rid }}
+      - name: Publish
+        run: dotnet publish Gui/ZabbixMonitor.Gui.csproj -c Release -r ${{ matrix.rid }} --self-contained true --no-restore -o publish
+      - name: Upload GUI
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZabbixMonitor-GUI-${{ matrix.rid }}
+          path: publish/
+          if-no-files-found: error
